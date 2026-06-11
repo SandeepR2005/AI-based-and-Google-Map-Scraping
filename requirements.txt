@@ -1,0 +1,8 @@
+scrapegraphai
+flask
+python-dotenv
+playwright
+langchain-google-genai
+truststore
+openpyxl
+requests

@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(python -c \"from scrapegraphai.graphs import SmartScraperGraph; import inspect; print\\('SmartScraperGraph OK'\\)\")",
+      "PowerShell(\"--- chromium check ---\")",
+      "Bash(python -)"
+    ]
+  }
+}

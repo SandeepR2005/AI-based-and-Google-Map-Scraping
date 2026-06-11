@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Surfer — Lead Generator & AI Scraper</title>
+  <style>
+    :root {
+      --bg: #060b16;
+      --bg-2: #0a1325;
+      --card: rgba(18, 27, 48, 0.85);
+      --card-solid: #121b30;
+      --field: #0a1424;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --accent-3: #a855f7;
+      --grad: linear-gradient(120deg, #38bdf8, #22c55e);
+      --grad-2: linear-gradient(120deg, #6366f1, #a855f7);
+      --text: #e8f0fc;
+      --muted: #93a3bd;
+      --border: #243450;
+      --border-soft: #1b2740;
+      --error: #f87171;
+      --ok: #86efac;
+      --shadow: 0 24px 60px rgba(0,0,0,0.45);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background:
+        radial-gradient(900px 500px at 12% -10%, rgba(56,189,248,0.18), transparent),
+        radial-gradient(800px 500px at 95% 0%, rgba(168,85,247,0.16), transparent),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 32px 16px 48px;
+    }
+    .page { width: 100%; max-width: 1220px; margin: 0 auto; }
+
+    .header { text-align: center; margin-bottom: 26px; }
+    .brand {
+      display: inline-flex; align-items: center; gap: 12px;
+      font-size: clamp(2rem, 4vw, 3.2rem); font-weight: 900; letter-spacing: -0.5px;
+    }
+    .brand .logo { font-size: 1.1em; filter: drop-shadow(0 6px 18px rgba(56,189,248,0.5)); }
+    .brand .name {
+      background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .header p { color: var(--muted); margin: 10px auto 0; max-width: 760px; line-height: 1.6; }
+    .badges { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+    .pill {
+      font-size: 0.74rem; font-weight: 700; color: #bfe9ff;
+      background: rgba(56,189,248,0.1); border: 1px solid rgba(56,189,248,0.28);
+      padding: 5px 11px; border-radius: 999px;
+    }
+
+    .tabs {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+      margin: 22px 0; background: rgba(10,18,33,0.6);
+      padding: 8px; border-radius: 16px; border: 1px solid var(--border-soft);
+    }
+    .tab-btn {
+      border: 1px solid transparent; background: transparent; color: var(--muted);
+      padding: 12px 10px; border-radius: 11px; cursor: pointer; font-weight: 700;
+      font-size: 0.92rem; transition: all 0.18s ease; display: flex; align-items: center;
+      justify-content: center; gap: 7px;
+    }
+    .tab-btn:hover { color: var(--text); background: rgba(255,255,255,0.04); }
+    .tab-btn.active { background: var(--card-solid); color: #fff; border-color: var(--border); box-shadow: 0 6px 18px rgba(0,0,0,0.35); }
+    .tab-btn.active .dot { background: var(--accent-2); }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); transition: background .18s; }
+
+    .card {
+      background: var(--card); backdrop-filter: blur(10px);
+      border: 1px solid var(--border); border-radius: 20px; padding: 26px;
+      box-shadow: var(--shadow); margin-bottom: 20px;
+    }
+    .card h2 { margin: 0 0 4px; font-size: 1.4rem; display: flex; align-items: center; gap: 10px; }
+    .card .sub { color: var(--muted); margin: 0 0 18px; line-height: 1.55; font-size: 0.95rem; }
+
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-items: end; }
+    label { display: block; font-weight: 700; margin-bottom: 7px; font-size: 0.9rem; color: #cdd9ec; }
+    input, textarea, select {
+      width: 100%; padding: 12px 14px; border-radius: 12px;
+      border: 1px solid var(--border); background: var(--field); color: var(--text);
+      font-size: 0.98rem; font-family: inherit; margin-bottom: 16px; transition: border-color .15s, box-shadow .15s;
+    }
+    textarea { resize: vertical; min-height: 96px; }
+    input:focus, textarea:focus, select:focus {
+      outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(56,189,248,0.15);
+    }
+    .hint { color: var(--muted); font-size: 0.82rem; margin: -8px 0 16px; line-height: 1.45; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .checkbox-row { display: flex; align-items: center; gap: 8px; margin: 2px 0 16px; color: var(--muted); }
+    .checkbox-row input { width: auto; margin: 0; }
+
+    button {
+      padding: 12px 18px; border: none; border-radius: 12px; background: var(--grad);
+      color: #04111f; font-size: 0.98rem; font-weight: 800; cursor: pointer;
+      transition: transform .1s, box-shadow .2s, opacity .2s; box-shadow: 0 8px 20px rgba(34,197,94,0.22);
+    }
+    button:hover { transform: translateY(-1px); box-shadow: 0 12px 26px rgba(34,197,94,0.3); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; transform: none; box-shadow: none; }
+    button.gmap { background: var(--grad-2); color: #fff; box-shadow: 0 8px 20px rgba(168,85,247,0.28); }
+    button.gmap:hover { box-shadow: 0 12px 26px rgba(168,85,247,0.38); }
+    .secondary { background: #1c2840; color: var(--text); box-shadow: none; border: 1px solid var(--border); }
+    .secondary:hover { background: #243352; box-shadow: none; }
+    .small { padding: 8px 11px; font-size: 0.8rem; border-radius: 9px; }
+    .hidden { display: none !important; }
+
+    .summary { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 18px 0; }
+    .metric {
+      background: linear-gradient(160deg, rgba(56,189,248,0.06), rgba(10,20,36,0.4));
+      border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+    }
+    .metric strong { display: block; font-size: 1.5rem; color: #fff; line-height: 1.2; }
+    .metric span { color: var(--muted); font-size: 0.78rem; }
+
+    .output-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 22px 0 10px; }
+    .output-head h3 { margin: 0; font-size: 1.05rem; }
+    pre {
+      background: #050b14; border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+      overflow-x: auto; font-size: 0.86rem; line-height: 1.5; white-space: pre-wrap;
+      word-break: break-word; max-height: 440px; color: #cfe6ff;
+    }
+    .error { color: var(--error); border-color: var(--error); }
+
+    .spinner {
+      display: inline-block; width: 17px; height: 17px; border: 3px solid rgba(15,23,42,0.3);
+      border-top-color: currentColor; border-radius: 50%; animation: spin .8s linear infinite;
+      vertical-align: middle; margin-right: 8px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border-bottom: 1px solid var(--border-soft); padding: 11px 12px; text-align: left; vertical-align: top; font-size: 0.86rem; }
+    th { background: #0c1730; color: #c4d2e8; position: sticky; top: 0; z-index: 1; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.4px; }
+    tr:hover td { background: rgba(56,189,248,0.04); }
+    td a { color: #7dd3fc; text-decoration: none; }
+    td a:hover { text-decoration: underline; }
+    td select, td textarea { margin-bottom: 6px; padding: 7px 9px; font-size: 0.82rem; }
+    .table-wrap { overflow: auto; border: 1px solid var(--border); border-radius: 14px; max-height: 600px; }
+
+    .map-canvas {
+      width: 100%; height: 420px; border-radius: 16px; margin: 18px 0 4px;
+      border: 1px solid var(--border); overflow: hidden; background: #0a1424;
+    }
+    .map-canvas .gm-iw-msg { color: #1f2937; font-size: 0.85rem; line-height: 1.5; max-width: 240px; }
+    .map-canvas .gm-iw-msg strong { color: #0b1220; }
+    .map-canvas .gm-iw-msg a { color: #2563eb; text-decoration: none; }
+    .map-warn {
+      background: rgba(248,113,113,0.1); border: 1px solid rgba(248,113,113,0.35);
+      color: #fecaca; padding: 12px 14px; border-radius: 12px; margin: 14px 0; font-size: 0.88rem; line-height: 1.5;
+    }
+
+    .badge { display: inline-block; padding: 4px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 800; white-space: nowrap; }
+    .high { background: rgba(34,197,94,0.16); color: #bbf7d0; border: 1px solid rgba(34,197,94,0.35); }
+    .medium { background: rgba(251,191,36,0.15); color: #fde68a; border: 1px solid rgba(251,191,36,0.35); }
+    .low { background: rgba(248,113,113,0.14); color: #fecaca; border: 1px solid rgba(248,113,113,0.35); }
+    .log { color: var(--muted); font-size: 0.8rem; }
+    .star { color: #fbbf24; font-weight: 800; }
+
+    .notice {
+      background: rgba(56,189,248,0.07); border: 1px solid rgba(56,189,248,0.25);
+      padding: 13px 15px; border-radius: 12px; color: #cdeaff; line-height: 1.55; font-size: 0.9rem; margin-bottom: 16px;
+    }
+    .notice.gmap { background: rgba(168,85,247,0.08); border-color: rgba(168,85,247,0.3); color: #e9d5ff; }
+
+    footer { color: var(--muted); text-align: center; font-size: 0.82rem; margin-top: 28px; line-height: 1.6; }
+    footer a { color: #7dd3fc; }
+
+    button.osm { background: linear-gradient(120deg, #16a34a, #65a30d); color: #fff; box-shadow: 0 8px 20px rgba(101,163,13,0.28); }
+    button.osm:hover { box-shadow: 0 12px 26px rgba(101,163,13,0.38); }
+    .notice.osm { background: rgba(101,163,13,0.08); border-color: rgba(101,163,13,0.32); color: #d9f99d; }
+    .tag-free { font-size: 0.62rem; font-weight: 800; color: #bef264; background: rgba(101,163,13,0.18); border: 1px solid rgba(101,163,13,0.4); padding: 2px 6px; border-radius: 6px; margin-left: 4px; }
+    .tag-pro { font-size: 0.62rem; font-weight: 800; color: #fde68a; background: rgba(251,191,36,0.15); border: 1px solid rgba(251,191,36,0.4); padding: 2px 6px; border-radius: 6px; margin-left: 4px; }
+    button.indiamart { background: linear-gradient(120deg, #ea580c, #f59e0b); color: #fff; box-shadow: 0 8px 20px rgba(234,88,12,0.28); }
+    button.indiamart:hover { box-shadow: 0 12px 26px rgba(234,88,12,0.38); }
+    .notice.im { background: rgba(234,88,12,0.08); border-color: rgba(234,88,12,0.32); color: #fed7aa; }
+    .notice.im em { color: #ffedd5; font-style: normal; font-weight: 700; }
+    .tag-im { font-size: 0.62rem; font-weight: 800; color: #fed7aa; background: rgba(234,88,12,0.16); border: 1px solid rgba(234,88,12,0.4); padding: 2px 6px; border-radius: 6px; margin-left: 4px; }
+
+    @media (max-width: 920px) {
+      .tabs { grid-template-columns: repeat(2, 1fr); }
+      .grid, .grid-3, .summary { grid-template-columns: 1fr; }
+      .card { padding: 18px; }
+      .tab-btn span.lbl { font-size: 0.85rem; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="header">
+      <div class="brand"><span class="logo">🏄</span><span class="name">AI Surfer</span></div>
+      <p>Generate safe B2B leads from Google Maps (or free OpenStreetMap data) — view them on a live map, detect website gaps, score opportunities, manage them in a built-in CRM, and export to CSV/Excel.</p>
+      <div class="badges">
+        <span class="pill">🗺️ Google Maps leads</span>
+        <span class="pill">🆓 Free map leads</span>
+        <span class="pill">🤖 AI extraction</span>
+        <span class="pill">🎯 Lead scoring</span>
+        <span class="pill">📇 Built-in CRM</span>
+        <span class="pill">📤 CSV / Excel export</span>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="gmap" onclick="showTab('gmap', this); initGoogleMapsTab();"><span class="dot"></span><span class="lbl">🗺️ Google Maps</span></button>
+      <button class="tab-btn" data-tab="indiamart" onclick="showTab('indiamart', this); loadIndiamartStatus();"><span class="dot"></span><span class="lbl">🏭 IndiaMART</span></button>
+      <button class="tab-btn" data-tab="scraper" onclick="showTab('scraper', this)"><span class="dot"></span><span class="lbl">⚡ AI Scraper</span></button>
+      <button class="tab-btn" data-tab="saved" onclick="showTab('saved', this); loadSavedLeads();"><span class="dot"></span><span class="lbl">📇 Saved CRM</span></button>
+    </div>
+
+    <!-- GOOGLE MAPS LEADS (Google Places API) -->
+    <section id="gmap" class="card tab-panel">
+      <h2>🗺️ Google Maps Lead Finder <span class="tag-pro">PLACES API</span></h2>
+      <p class="sub">Find real businesses from <strong>Google Maps</strong> by industry and location, plotted on a live interactive map. Each listing is scored, gap-analysed, and saved to your CRM. Uses your Google Places API key (billable).</p>
+      <div class="notice gmap" id="gmapKeyNotice">
+        Uses the official <strong>Google Places API (Text Search)</strong> for listings and the <strong>Maps JavaScript API</strong> for the map. Only leads with a direct <strong>mobile number</strong> are kept (no landlines or 1800/1860 toll-free), shown as a bare 10-digit number without +91. Note: Google returns at most ~60 results per search query.
+      </div>
+
+      <div class="grid">
+        <div>
+          <label for="gmapIndustry">Industry / business type</label>
+          <input id="gmapIndustry" type="text" value="Coaching centers" placeholder="e.g. Restaurants, Dental clinics, Gyms, Hotels" />
+        </div>
+        <div>
+          <label for="gmapLocation">Location</label>
+          <input id="gmapLocation" type="text" value="Chennai" placeholder="e.g. Chennai, Bangalore, Mumbai" />
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div>
+          <label for="gmapLimit">Number of leads</label>
+          <select id="gmapLimit">
+            <option value="20" selected>20 leads</option>
+            <option value="50">50 leads</option>
+            <option value="100">100 leads</option>
+            <option value="200">200 leads</option>
+            <option value="500">500 leads (max)</option>
+          </select>
+        </div>
+        <div class="checkbox-row" style="margin-bottom:16px;"><input id="gmapSave" type="checkbox" checked /> <span>Save to CRM</span></div>
+        <div></div>
+      </div>
+
+      <div class="row">
+        <button id="gmapBtn" class="gmap" onclick="findGoogleMapLeads()">🔎 Find Google Maps Leads</button>
+        <button class="secondary" onclick="exportCurrentLeads('csv')">Export CSV</button>
+        <button class="secondary" onclick="exportCurrentLeads('xlsx')">Export Excel</button>
+        <button class="secondary" onclick="saveCurrentLeads()">Save to CRM</button>
+      </div>
+
+      <div id="gmapCanvas" class="map-canvas hidden"></div>
+
+      <div id="gmapSummary" class="summary hidden"></div>
+      <div id="gmapTable" class="table-wrap hidden"></div>
+
+      <div class="output-head hidden" id="gmapHead">
+        <h3>Raw JSON</h3>
+        <button class="secondary small" onclick="copyText('gmapResult')">Copy JSON</button>
+      </div>
+      <pre id="gmapResult" class="hidden"></pre>
+    </section>
+
+    <!-- INDIAMART LEADS -->
+    <section id="indiamart" class="card tab-panel hidden">
+      <h2>🏭 IndiaMART Lead Manager <span class="tag-im">OFFICIAL API</span></h2>
+      <p class="sub">Pull the buyer enquiries (leads) sent to your IndiaMART seller account directly into your CRM. These are warm, high-intent leads — each comes with the buyer's name, phone, email, company, and what they asked for.</p>
+      <div class="notice im" id="imStatusNotice">
+        Uses the official <strong>IndiaMART Lead Manager Pull API</strong>. You need your free <strong>CRM key</strong>: IndiaMART Seller panel → <em>Lead Manager → Settings → CRM API</em>. IndiaMART allows one pull every ~5 minutes and a 7-day window per call.
+      </div>
+
+      <div class="grid">
+        <div>
+          <label for="imKey">IndiaMART CRM key</label>
+          <input id="imKey" type="password" placeholder="Paste your glusr_crm_key (or set INDIAMART_CRM_KEY in .env)" autocomplete="off" />
+        </div>
+        <div>
+          <label for="imServices">Your startup services (for fit & recommendations)</label>
+          <input id="imServices" type="text" value="Website development, mobile app, CRM, automation, AI chatbot, LMS, lead management system" />
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div>
+          <label for="imDays">Pull enquiries from</label>
+          <select id="imDays">
+            <option value="1">Last 24 hours</option>
+            <option value="3">Last 3 days</option>
+            <option value="7" selected>Last 7 days (max)</option>
+          </select>
+        </div>
+        <div class="checkbox-row" style="margin-bottom:16px;"><input id="imSave" type="checkbox" checked /> <span>Save to CRM</span></div>
+        <div></div>
+      </div>
+
+      <div class="row">
+        <button id="imBtn" class="indiamart" onclick="findIndiamartLeads()">📥 Pull IndiaMART Leads</button>
+        <button id="imTestBtn" class="secondary" onclick="testIndiamartKey()">Test CRM Key</button>
+        <button class="secondary" onclick="exportCurrentLeads('csv')">Export CSV</button>
+        <button class="secondary" onclick="exportCurrentLeads('xlsx')">Export Excel</button>
+        <button class="secondary" onclick="saveCurrentLeads()">Save to CRM</button>
+      </div>
+
+      <div id="imSummary" class="summary hidden"></div>
+      <div id="imTable" class="table-wrap hidden"></div>
+
+      <div class="output-head hidden" id="imHead">
+        <h3>Raw JSON</h3>
+        <button class="secondary small" onclick="copyText('imResult')">Copy JSON</button>
+      </div>
+      <pre id="imResult" class="hidden"></pre>
+    </section>
+
+    <!-- NORMAL SCRAPER -->
+    <section id="scraper" class="card tab-panel hidden">
+      <h2>⚡ Normal AI Scraper</h2>
+      <p class="sub">For any public webpage where you want a custom JSON extraction.</p>
+      <label for="url">Website URL</label>
+      <input id="url" type="text" placeholder="https://example.com" autocomplete="off" />
+
+      <label for="prompt">What do you want to extract?</label>
+      <textarea id="prompt" placeholder="Example: Extract all product names, prices, and ratings as JSON."></textarea>
+
+      <button id="scrapeBtn" onclick="runScrape()">Scrape it</button>
+      <div class="output-head hidden" id="scrapeHead">
+        <h3>Result</h3>
+        <button class="secondary small" onclick="copyText('scrapeResult')">Copy JSON</button>
+      </div>
+      <pre id="scrapeResult" class="hidden"></pre>
+    </section>
+
+    <!-- SAVED CRM -->
+    <section id="saved" class="card tab-panel hidden">
+      <h2>📇 Saved Leads CRM</h2>
+      <p class="sub">All your saved leads live here. Update statuses, add notes, and export anytime.</p>
+      <div class="grid-3">
+        <div>
+          <label for="statusFilter">Status</label>
+          <select id="statusFilter" onchange="loadSavedLeads()">
+            <option>All</option>
+            <option>New</option>
+            <option>Verified</option>
+            <option>Contacted</option>
+            <option>Interested</option>
+            <option>Not Interested</option>
+            <option>Converted</option>
+          </select>
+        </div>
+        <div>
+          <label for="searchLeads">Search</label>
+          <input id="searchLeads" type="text" placeholder="company, industry, location" onkeydown="if(event.key==='Enter') loadSavedLeads();" />
+        </div>
+        <div class="row" style="margin-bottom:16px;">
+          <button class="secondary" onclick="loadSavedLeads()">Refresh</button>
+          <button class="secondary" onclick="downloadSaved('csv')">CSV</button>
+          <button class="secondary" onclick="downloadSaved('xlsx')">Excel</button>
+        </div>
+      </div>
+      <div id="savedTable" class="table-wrap"></div>
+    </section>
+
+    <footer>
+      Powered by Google Places API + ScrapeGraphAI + Google Gemini.<br>
+      Built for public B2B / company data — not private profile scraping.
+    </footer>
+  </main>
+
+  <script>
+    let currentLeads = [];
+    let savedLeadsCache = [];
+
+    // Google Maps state
+    const MAPS_API_KEY = "{{ maps_api_key }}";
+    let gmap = null;            // the google.maps.Map instance
+    let gmapMarkers = [];       // active markers, cleared between searches
+    let gmapInfoWindow = null;  // shared popup
+    let gmapsReady = false;     // true once the Maps JS API has loaded
+    let pendingMapLeads = null; // leads waiting to be drawn before API is ready
+
+    function showTab(id, btn) {
+      document.querySelectorAll('.tab-panel').forEach(panel => panel.classList.add('hidden'));
+      document.getElementById(id).classList.remove('hidden');
+      document.querySelectorAll('.tab-btn').forEach(tab => tab.classList.remove('active'));
+      btn.classList.add('active');
+    }
+
+    function setBusy(button, text) {
+      button.disabled = true;
+      button.dataset.original = button.textContent;
+      button.innerHTML = '<span class="spinner"></span>' + text;
+    }
+    function clearBusy(button) {
+      button.disabled = false;
+      button.textContent = button.dataset.original || 'Done';
+    }
+
+    function showPre(id, headId, data, isError=false) {
+      const pre = document.getElementById(id);
+      const head = document.getElementById(headId);
+      pre.classList.remove('hidden');
+      head.classList.remove('hidden');
+      pre.classList.toggle('error', isError);
+      pre.textContent = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+    }
+
+    function qualityClass(quality) {
+      const q = String(quality || '').toLowerCase();
+      if (q.includes('high')) return 'high';
+      if (q.includes('medium')) return 'medium';
+      return 'low';
+    }
+    function safe(value) {
+      return String(value ?? '').replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+    }
+
+    // ---------- IndiaMART ----------
+    async function loadIndiamartStatus() {
+      try {
+        const res = await fetch('/indiamart-status');
+        const data = await res.json();
+        const box = document.getElementById('imStatusNotice');
+        if (!box) return;
+        const envText = data.has_env_key
+          ? '✅ INDIAMART_CRM_KEY is available in your .env file. You can leave the CRM key input empty.'
+          : 'ℹ️ No INDIAMART_CRM_KEY found in .env. Paste your CRM key below before pulling leads.';
+        box.innerHTML = `Uses the official <strong>IndiaMART Lead Manager Pull API</strong>. ${envText}<br>Max window: <strong>${safe(data.max_days_per_pull || 7)} days</strong>. Avoid repeated pulls within a few minutes.`;
+      } catch (e) {
+        // Do not block the UI if status check fails.
+      }
+    }
+
+    async function testIndiamartKey() {
+      const btn = document.getElementById('imTestBtn');
+      setBusy(btn, 'Testing key...');
+      try {
+        const res = await fetch('/indiamart-test', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ crm_key: document.getElementById('imKey').value.trim() })
+        });
+        const data = await res.json();
+        showPre('imResult', 'imHead', data, !res.ok);
+        if (res.ok) {
+          alert('CRM key works. Records found in last 24h: ' + (data.records_found_last_24h || 0));
+        }
+      } catch (e) {
+        showPre('imResult', 'imHead', 'Network error: ' + e.message, true);
+      } finally {
+        clearBusy(btn);
+      }
+    }
+
+    async function findIndiamartLeads() {
+      const btn = document.getElementById('imBtn');
+      setBusy(btn, 'Pulling IndiaMART leads...');
+      document.getElementById('imTable').classList.add('hidden');
+      document.getElementById('imSummary').classList.add('hidden');
+      try {
+        const res = await fetch('/indiamart-leads', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            crm_key: document.getElementById('imKey').value.trim(),
+            services: document.getElementById('imServices').value.trim(),
+            days: Number(document.getElementById('imDays').value),
+            save: document.getElementById('imSave').checked
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showPre('imResult', 'imHead', data.error || data, true);
+          return;
+        }
+        currentLeads = data.leads || [];
+        renderImSummary(data.summary || {});
+        renderLeadTable(currentLeads, 'imTable', false);
+        if (!currentLeads.length) {
+          document.getElementById('imTable').innerHTML = '<p class="notice" style="margin:0;">No enquiries found in this period. Buyers may not have contacted you in the selected window — try a wider range.</p>';
+          document.getElementById('imTable').classList.remove('hidden');
+        }
+        showPre('imResult', 'imHead', data, false);
+      } catch (e) {
+        showPre('imResult', 'imHead', 'Network error: ' + e.message, true);
+      } finally {
+        clearBusy(btn);
+      }
+    }
+
+    function renderImSummary(summary) {
+      const box = document.getElementById('imSummary');
+      const saved = summary.saved || {};
+      box.innerHTML = `
+        <div class="metric"><strong>${summary.range_days || 0}d</strong><span>Range pulled</span></div>
+        <div class="metric"><strong>${summary.used_env_key ? 'ENV' : 'UI'}</strong><span>Key source</span></div>
+        <div class="metric"><strong>${summary.leads_found || 0}</strong><span>Enquiries found</span></div>
+        <div class="metric"><strong>${summary.unique_leads || 0}</strong><span>Unique leads</span></div>
+        <div class="metric"><strong>${saved.inserted || 0}</strong><span>New saved</span></div>
+        <div class="metric"><strong>${saved.updated || 0}</strong><span>Updated</span></div>
+      `;
+      box.classList.remove('hidden');
+    }
+
+    // ---------- Google Maps (Google Places API) ----------
+    // Called by the Maps JS API <script> callback once it has finished loading.
+    function onGoogleMapsReady() {
+      gmapsReady = true;
+      ensureGoogleMap();
+      if (pendingMapLeads) {
+        renderLeadsOnMap(pendingMapLeads);
+        pendingMapLeads = null;
+      }
+    }
+
+    // Create the map once the API is ready and the container is visible.
+    function ensureGoogleMap() {
+      if (gmap || !gmapsReady) return;
+      const canvas = document.getElementById('gmapCanvas');
+      if (!canvas) return;
+      gmap = new google.maps.Map(canvas, {
+        center: { lat: 20.5937, lng: 78.9629 }, // India, sensible default
+        zoom: 5,
+        mapTypeControl: false,
+        streetViewControl: false,
+      });
+      gmapInfoWindow = new google.maps.InfoWindow();
+    }
+
+    // Initialise the map the first time the Google Maps tab is opened. The map
+    // must be created while its container is visible, then nudged to redraw.
+    function initGoogleMapsTab() {
+      if (!MAPS_API_KEY) return; // notice already shown by findGoogleMapLeads
+      ensureGoogleMap();
+      if (gmap) {
+        google.maps.event.trigger(gmap, 'resize');
+      }
+    }
+
+    function clearMapMarkers() {
+      gmapMarkers.forEach(m => m.setMap(null));
+      gmapMarkers = [];
+      if (gmapInfoWindow) gmapInfoWindow.close();
+    }
+
+    function renderLeadsOnMap(leads) {
+      const canvas = document.getElementById('gmapCanvas');
+      if (!MAPS_API_KEY) return;
+      if (!gmapsReady || !gmap) {
+        // API still loading — draw as soon as onGoogleMapsReady fires.
+        pendingMapLeads = leads;
+        return;
+      }
+      canvas.classList.remove('hidden');
+      google.maps.event.trigger(gmap, 'resize');
+      clearMapMarkers();
+
+      const bounds = new google.maps.LatLngBounds();
+      let plotted = 0;
+      leads.forEach(lead => {
+        const lat = Number(lead.latitude);
+        const lng = Number(lead.longitude);
+        if (!isFinite(lat) || !isFinite(lng) || (lat === 0 && lng === 0)) return;
+        const position = { lat, lng };
+        const marker = new google.maps.Marker({
+          position, map: gmap, title: lead.company_name || 'Business',
+        });
+        const personHtml = lead.person_name ? `<br>${safe(lead.person_name)}` : '';
+        const phoneHtml = lead.phone
+          ? `<br>📱 <a href="tel:${safe(lead.phone)}">${safe(lead.phone)}</a>` : '';
+        const html = `<div class="gm-iw-msg"><strong>${safe(lead.company_name || 'Business')}</strong>`
+          + `${personHtml}${phoneHtml}</div>`;
+        marker.addListener('click', () => {
+          gmapInfoWindow.setContent(html);
+          gmapInfoWindow.open(gmap, marker);
+        });
+        gmapMarkers.push(marker);
+        bounds.extend(position);
+        plotted++;
+      });
+
+      if (plotted === 1) {
+        gmap.setCenter(bounds.getCenter());
+        gmap.setZoom(15);
+      } else if (plotted > 1) {
+        gmap.fitBounds(bounds);
+      }
+    }
+
+    async function findGoogleMapLeads() {
+      const btn = document.getElementById('gmapBtn');
+      const industry = document.getElementById('gmapIndustry').value.trim();
+      const location = document.getElementById('gmapLocation').value.trim();
+      if (!industry || !location) {
+        showPre('gmapResult', 'gmapHead', 'Please enter both an industry and a location.', true);
+        return;
+      }
+      setBusy(btn, 'Searching Google Maps...');
+      document.getElementById('gmapTable').classList.add('hidden');
+      document.getElementById('gmapSummary').classList.add('hidden');
+      try {
+        const res = await fetch('/google-map-leads', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            industry, location,
+            limit: Number(document.getElementById('gmapLimit').value),
+            save: document.getElementById('gmapSave').checked
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showPre('gmapResult', 'gmapHead', data.error || data, true);
+          return;
+        }
+        currentLeads = data.leads || [];
+        renderGmapSummary(data.summary || {});
+        renderGmapLeadTable(currentLeads);
+        if (MAPS_API_KEY) {
+          renderLeadsOnMap(currentLeads);
+        }
+        showPre('gmapResult', 'gmapHead', data, false);
+      } catch (e) {
+        showPre('gmapResult', 'gmapHead', 'Network error: ' + e.message, true);
+      } finally {
+        clearBusy(btn);
+      }
+    }
+
+    function renderGmapSummary(summary) {
+      const box = document.getElementById('gmapSummary');
+      const saved = summary.saved || {};
+      box.innerHTML = `
+        <div class="metric"><strong>${summary.leads_found || 0}</strong><span>Businesses found</span></div>
+        <div class="metric"><strong>${summary.unique_leads || 0}</strong><span>Unique leads</span></div>
+        <div class="metric"><strong>${summary.duplicates_removed || 0}</strong><span>Duplicates removed</span></div>
+        <div class="metric"><strong>${saved.inserted || 0}</strong><span>New saved</span></div>
+        <div class="metric"><strong>${saved.updated || 0}</strong><span>Updated</span></div>
+      `;
+      box.classList.remove('hidden');
+    }
+
+    // Minimal table for Google Maps leads: company name, person name, mobile only.
+    function renderGmapLeadTable(leads) {
+      const box = document.getElementById('gmapTable');
+      if (!leads.length) {
+        box.innerHTML = '<p class="notice" style="margin:0;">No leads with a mobile number were found for this search. Google returns at most ~60 results per query, and landline/toll-free listings are skipped.</p>';
+        box.classList.remove('hidden');
+        return;
+      }
+      const rows = leads.map(lead => {
+        const phone = lead.phone || '';
+        const phoneCell = phone
+          ? `<a href="tel:${safe(phone)}">${safe(phone)}</a>` : '<span class="log">—</span>';
+        return `
+          <tr>
+            <td><strong>${safe(lead.company_name || 'Unknown')}</strong></td>
+            <td>${safe(lead.person_name || '') || '<span class="log">—</span>'}</td>
+            <td>${phoneCell}</td>
+          </tr>
+        `;
+      }).join('');
+
+      box.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Company Name</th>
+              <th>Person Name</th>
+              <th>Mobile Number</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+      box.classList.remove('hidden');
+    }
+
+    // If no Maps key is configured, replace the map notice with a clear warning.
+    if (!MAPS_API_KEY) {
+      window.addEventListener('DOMContentLoaded', () => {
+        const notice = document.getElementById('gmapKeyNotice');
+        if (notice) {
+          notice.className = 'map-warn';
+          notice.innerHTML = 'No <strong>GOOGLE_MAPS_API_KEY</strong> found in <code>.env</code>. '
+            + 'Lead search still works, but the interactive map is disabled. Add the key and enable '
+            + 'the <strong>Maps JavaScript API</strong> in Google Cloud Console to see the map.';
+        }
+      });
+    }
+
+    // ---------- Free Maps (OpenStreetMap) ----------
+    async function findFreeMapLeads() {
+      const btn = document.getElementById('osmBtn');
+      const industry = document.getElementById('osmIndustry').value.trim();
+      const location = document.getElementById('osmLocation').value.trim();
+      if (!industry || !location) {
+        showPre('osmResult', 'osmHead', 'Please enter both an industry and a location.', true);
+        return;
+      }
+      const enrich = document.getElementById('osmEnrich').checked;
+      setBusy(btn, enrich ? 'Searching + AI enriching...' : 'Searching OpenStreetMap...');
+      document.getElementById('osmTable').classList.add('hidden');
+      document.getElementById('osmSummary').classList.add('hidden');
+      try {
+        const res = await fetch('/free-map-leads', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            industry, location,
+            services: document.getElementById('osmServices').value.trim(),
+            limit: Number(document.getElementById('osmLimit').value),
+            save: document.getElementById('osmSave').checked,
+            enrich
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showPre('osmResult', 'osmHead', data.error || data, true);
+          return;
+        }
+        currentLeads = data.leads || [];
+        renderOsmSummary(data.summary || {});
+        renderLeadTable(currentLeads, 'osmTable', false);
+        showPre('osmResult', 'osmHead', data, false);
+      } catch (e) {
+        showPre('osmResult', 'osmHead', 'Network error: ' + e.message, true);
+      } finally {
+        clearBusy(btn);
+      }
+    }
+
+    function renderOsmSummary(summary) {
+      const box = document.getElementById('osmSummary');
+      const saved = summary.saved || {};
+      const ai = summary.ai_enrichment || {};
+      box.innerHTML = `
+        <div class="metric"><strong>${summary.leads_found || 0}</strong><span>Businesses found</span></div>
+        <div class="metric"><strong>${summary.unique_leads || 0}</strong><span>Unique leads</span></div>
+        <div class="metric"><strong>${ai.enriched || 0}</strong><span>AI-enriched</span></div>
+        <div class="metric"><strong>${saved.inserted || 0}</strong><span>New saved</span></div>
+        <div class="metric"><strong>${saved.updated || 0}</strong><span>Updated</span></div>
+      `;
+      box.classList.remove('hidden');
+    }
+
+    // ---------- Shared lead table ----------
+    function renderLeadTable(leads, targetId, savedMode) {
+      const box = document.getElementById(targetId);
+      if (!leads.length) {
+        box.innerHTML = '<p class="notice" style="margin:0;">No leads found yet.</p>';
+        box.classList.remove('hidden');
+        return;
+      }
+      const cacheName = savedMode ? 'savedLeadsCache' : 'currentLeads';
+      const rows = leads.map((lead, index) => {
+        const weaknesses = Array.isArray(lead.website_weaknesses) ? lead.website_weaknesses.join('; ') : (lead.website_weaknesses || '');
+        const url = lead.website || lead.google_maps_url || lead.source_url || '';
+        const link = url ? `<a href="${safe(url)}" target="_blank" rel="noreferrer">Open ↗</a>` : '<span class="log">no website</span>';
+        const ratingHtml = (lead.rating != null)
+          ? `<br><span class="star">${safe(lead.rating)}★</span> <span class="log">(${safe(lead.reviews || 0)})</span>` : '';
+        const statusControl = savedMode ? `
+          <select id="status-${lead.id}" onchange="updateLeadStatus(${lead.id}, this.value, document.getElementById('notes-${lead.id}').value)">
+            ${['New','Verified','Contacted','Interested','Not Interested','Converted'].map(s => `<option ${s === lead.status ? 'selected' : ''}>${s}</option>`).join('')}
+          </select>
+          <textarea id="notes-${lead.id}" placeholder="Notes" rows="2" onblur="updateLeadStatus(${lead.id}, document.getElementById('status-${lead.id}').value, this.value)">${safe(lead.notes || '')}</textarea>
+        ` : `<span>${safe(lead.status || 'New')}</span>`;
+
+        return `
+          <tr>
+            <td><strong>${safe(lead.company_name || 'Unknown')}</strong><br>${link}${ratingHtml}</td>
+            <td>${safe(lead.industry || '')}<br><span class="log">${safe(lead.location || '')}</span></td>
+            <td>${safe(lead.generic_email || '')}<br>${safe(lead.phone || '')}</td>
+            <td><span class="badge ${qualityClass(lead.quality)}">${safe(lead.quality || 'Low')} · ${safe(lead.lead_score || 0)}</span><br><span class="log">${safe(lead.score_reason || '')}</span></td>
+            <td>${safe(lead.possible_it_need || '')}<br><strong>${safe(lead.recommended_service || '')}</strong></td>
+            <td>${safe(weaknesses)}</td>
+            <td>${statusControl}</td>
+            <td><button class="secondary small" onclick="generateOutreach(${cacheName}[${index}])">Outreach</button></td>
+          </tr>
+        `;
+      }).join('');
+
+      box.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Company</th>
+              <th>Industry / Location</th>
+              <th>Contact</th>
+              <th>Score</th>
+              <th>Possible Need</th>
+              <th>Weaknesses</th>
+              <th>Status / Notes</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+      box.classList.remove('hidden');
+    }
+
+    // ---------- Normal scraper ----------
+    async function runScrape() {
+      const btn = document.getElementById('scrapeBtn');
+      const url = document.getElementById('url').value.trim();
+      const prompt = document.getElementById('prompt').value.trim();
+      if (!url || !prompt) {
+        showPre('scrapeResult', 'scrapeHead', 'Please enter both URL and prompt.', true);
+        return;
+      }
+      setBusy(btn, 'Surfing...');
+      try {
+        const res = await fetch('/scrape', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({url, prompt})
+        });
+        const data = await res.json();
+        showPre('scrapeResult', 'scrapeHead', res.ok ? data : (data.error || data), !res.ok);
+      } catch (e) {
+        showPre('scrapeResult', 'scrapeHead', 'Network error: ' + e.message, true);
+      } finally {
+        clearBusy(btn);
+      }
+    }
+
+    // ---------- CRM ----------
+    async function loadSavedLeads() {
+      const status = encodeURIComponent(document.getElementById('statusFilter').value);
+      const q = encodeURIComponent(document.getElementById('searchLeads').value.trim());
+      const res = await fetch(`/saved-leads?status=${status}&q=${q}`);
+      const data = await res.json();
+      savedLeadsCache = data.leads || [];
+      renderLeadTable(savedLeadsCache, 'savedTable', true);
+    }
+
+    async function updateLeadStatus(id, status, notes) {
+      await fetch('/update-lead', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({id, status, notes})
+      });
+    }
+
+    async function saveCurrentLeads() {
+      if (!currentLeads.length) {
+        alert('No current leads to save. Find or extract leads first.');
+        return;
+      }
+      const res = await fetch('/save-leads', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({leads: currentLeads})
+      });
+      const data = await res.json();
+      alert('Saved: ' + JSON.stringify(data.saved || data));
+    }
+
+    async function generateOutreach(lead) {
+      const res = await fetch('/generate-outreach', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({lead})
+      });
+      const data = await res.json();
+      if (data.message) {
+        try { await navigator.clipboard.writeText(data.message); } catch (e) {}
+        alert(data.message + '\n\n(Copied to clipboard.)');
+      } else {
+        alert(JSON.stringify(data));
+      }
+    }
+
+    // ---------- Export ----------
+    async function exportCurrentLeads(format) {
+      if (!currentLeads.length) {
+        alert('No current leads to export. Find or extract leads first.');
+        return;
+      }
+      const res = await fetch('/export-leads?format=' + encodeURIComponent(format), {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({leads: currentLeads})
+      });
+      downloadBlob(await res.blob(), format === 'xlsx' ? 'ai_surfer_leads.xlsx' : 'ai_surfer_leads.csv');
+    }
+
+    function downloadSaved(format) {
+      window.location.href = '/export-leads?format=' + encodeURIComponent(format);
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function copyText(id) {
+      navigator.clipboard.writeText(document.getElementById(id).textContent);
+    }
+
+    const promptBox = document.getElementById('prompt');
+    if (promptBox) {
+      promptBox.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) runScrape();
+      });
+    }
+
+    // Safe Enter-to-search bindings. Some tabs may be removed/hidden in custom builds,
+    // so always check that the element exists before adding listeners.
+    ['osmIndustry','osmLocation'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') findFreeMapLeads();
+      });
+    });
+    ['gmapIndustry','gmapLocation'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') findGoogleMapLeads();
+      });
+    });
+    ['imKey','imServices'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') findIndiamartLeads();
+      });
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadIndiamartStatus();
+    });
+  </script>
+
+  {% if maps_api_key %}
+  <!-- Google Maps JavaScript API — loads asynchronously, then fires onGoogleMapsReady. -->
+  <script async
+    src="https://maps.googleapis.com/maps/api/js?key={{ maps_api_key }}&loading=async&callback=onGoogleMapsReady">
+  </script>
+  {% endif %}
+</body>
+</html>

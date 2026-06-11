@@ -1,0 +1,20 @@
+# Secrets — never commit your API key
+.env
+
+# Local database
+ai_surfer_leads.db
+*.db
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Output/export files
+output.json
+*.csv
+*.xlsx
+
+# Local caches
+tiktoken_cache/
