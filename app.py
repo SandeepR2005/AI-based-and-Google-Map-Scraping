@@ -14,6 +14,8 @@ from __future__ import annotations
 from services.google_places import fetch_google_map_leads
 from services.osm_overpass import fetch_osm_leads
 from services.indiamart import build_date_window, fetch_indiamart_leads, has_env_key, test_indiamart_key
+from services.apify import fetch_justdial_leads, fetch_indiamart_supplier_leads
+from services.apollo import fetch_apollo_leads
 import csv
 import io
 import json
@@ -40,7 +42,7 @@ except Exception:
     pass
 
 from dotenv import load_dotenv
-from flask import Flask, Response, jsonify, render_template, request
+from flask import Flask, Response, jsonify, render_template, request, send_file
 from scrapegraphai.graphs import SmartScraperGraph
 
 load_dotenv()
@@ -577,6 +579,191 @@ def normalize_indiamart_lead(raw: Dict[str, Any], services: str) -> Dict[str, An
     lead["quality"] = "High" if score >= 75 else "Medium" if score >= 45 else "Low"
     return lead
 
+
+def _clean_indian_phone(value: Any) -> Optional[str]:
+    """Return a phone number with the +91 country code and trunk 0 stripped.
+
+    Keeps both mobiles and landlines (JustDial lists either) — only the country
+    code / leading zero are removed so the number is clean and dedupe-friendly.
+    """
+    text = normalize_text(value)
+    if not text:
+        return None
+    digits = re.sub(r"\D", "", text)
+    if digits.startswith("91") and len(digits) > 10:
+        digits = digits[2:]
+    digits = digits.lstrip("0")
+    return digits or None
+
+
+def _join_location(*parts: Any) -> Optional[str]:
+    seen: List[str] = []
+    for part in parts:
+        text = normalize_text(part)
+        if text and text not in seen:
+            seen.append(text)
+    return ", ".join(seen) or None
+
+
+def normalize_apify_justdial_lead(raw: Dict[str, Any], services: str) -> Dict[str, Any]:
+    """Normalize one JustDial listing (Apify scrapeai actor) into a standard lead."""
+    name = normalize_text(raw.get("name") or raw.get("company_name"))
+    phone = _clean_indian_phone(raw.get("phone"))
+    address = normalize_text(raw.get("address"))
+    city = normalize_text(raw.get("city"))
+
+    categories = raw.get("category") or raw.get("allCategories") or raw.get("categories")
+    if isinstance(categories, list):
+        category = ", ".join(str(c) for c in categories[:4]) or None
+    else:
+        category = normalize_text(categories)
+
+    website = normalize_text(raw.get("website") or raw.get("websiteLink"))
+    if website and not website.startswith(("http://", "https://")) and "." in website:
+        website = "https://" + website
+    listing_url = normalize_text(raw.get("url")) or "https://www.justdial.com"
+
+    lead = {
+        "company_name": name,
+        "website": website,
+        "industry": category,
+        "location": _join_location(address, city) or city,
+        "generic_email": normalize_email(raw.get("email")),
+        "phone": phone,
+        "contact_page_url": listing_url,
+        "short_description": category,
+        "website_weaknesses": [],
+        "possible_it_need": None,
+        "recommended_service": None,
+        "evidence": "JustDial listing via Apify",
+        "source_url": listing_url,
+        "status": "New",
+        "notes": "",
+        "rating": raw.get("rating"),
+        "reviews": raw.get("ratingCount"),
+        "source": "JustDial",
+    }
+
+    lead["possible_it_need"] = infer_possible_need(lead, services)
+    lead["recommended_service"] = infer_recommended_service(lead, services)
+
+    score, reason = score_lead(lead)
+    lead["lead_score"] = score
+    lead["score_reason"] = reason
+    lead["quality"] = "High" if score >= 75 else "Medium" if score >= 45 else "Low"
+    return lead
+
+
+def normalize_apify_indiamart_lead(raw: Dict[str, Any], services: str) -> Dict[str, Any]:
+    """Normalize one IndiaMART supplier listing (Apify) into a lead.
+
+    Handles both the thirdwatch and aadyantha actor field names. Note IndiaMART
+    masks supplier numbers, so `phone` may be a virtual routing number.
+    """
+    name = normalize_text(raw.get("company_name") or raw.get("seller"))
+    phone = _clean_indian_phone(raw.get("phone") or raw.get("seller_contact"))
+    address = normalize_text(raw.get("location") or raw.get("seller_address"))
+    city = normalize_text(raw.get("city") or raw.get("seller_location"))
+    product = normalize_text(raw.get("product_name"))
+    company_url = normalize_text(
+        raw.get("catalog_url") or raw.get("product_url") or raw.get("company_url")
+    ) or "https://www.indiamart.com"
+
+    lead = {
+        "company_name": name,
+        "website": None,
+        "industry": product,
+        "location": _join_location(address, city) or city,
+        "generic_email": None,
+        "phone": phone,
+        "contact_page_url": company_url,
+        "short_description": product,
+        "website_weaknesses": [],
+        "possible_it_need": None,
+        "recommended_service": None,
+        "evidence": "IndiaMART supplier listing via Apify",
+        "source_url": company_url,
+        "status": "New",
+        "notes": normalize_text(raw.get("gst_number")) and f"GST: {normalize_text(raw.get('gst_number'))}" or "",
+        "rating": raw.get("supplier_rating") or raw.get("rating"),
+        "reviews": raw.get("rating_count") or raw.get("reviews_count"),
+        "source": "IndiaMART (Apify)",
+    }
+
+    lead["possible_it_need"] = infer_possible_need(lead, services)
+    lead["recommended_service"] = infer_recommended_service(lead, services)
+
+    score, reason = score_lead(lead)
+    lead["lead_score"] = score
+    lead["score_reason"] = reason
+    lead["quality"] = "High" if score >= 75 else "Medium" if score >= 45 else "Low"
+    return lead
+
+
+def _apollo_email(value: Any) -> Optional[str]:
+    """Apollo masks locked emails as 'email_not_unlocked@domain.com' — treat those
+    (and anything not a real address) as no email."""
+    text = normalize_text(value)
+    if not text or "not_unlocked" in text.lower():
+        return None
+    return normalize_email(text)
+
+
+def _apollo_phone(raw: Dict[str, Any]) -> Optional[str]:
+    phones = raw.get("phone_numbers") or []
+    if isinstance(phones, list) and phones:
+        first = phones[0]
+        if isinstance(first, dict):
+            return normalize_text(first.get("sanitized_number") or first.get("raw_number"))
+        return normalize_text(first)
+    return None
+
+
+def normalize_apollo_lead(raw: Dict[str, Any], services: str) -> Dict[str, Any]:
+    """Normalize one Apollo person into a standard lead (company = their org)."""
+    org = raw.get("organization") or {}
+    person = normalize_text(
+        raw.get("name") or " ".join(p for p in [raw.get("first_name"), raw.get("last_name")] if p)
+    )
+    company = normalize_text(org.get("name")) or person
+    title = normalize_text(raw.get("title") or raw.get("headline"))
+
+    website = normalize_text(org.get("website_url") or org.get("primary_domain"))
+    if website and not website.startswith(("http://", "https://")) and "." in website:
+        website = "https://" + website
+    linkedin = normalize_text(raw.get("linkedin_url"))
+
+    lead = {
+        "company_name": company,
+        "website": website,
+        "industry": normalize_text(org.get("industry")),
+        "location": _join_location(raw.get("city"), raw.get("state"), raw.get("country")),
+        "generic_email": _apollo_email(raw.get("email")),
+        "phone": _apollo_phone(raw),
+        "contact_page_url": linkedin or website or "https://www.apollo.io",
+        "short_description": " · ".join(p for p in [person, title] if p) or None,
+        "website_weaknesses": [],
+        "possible_it_need": None,
+        "recommended_service": None,
+        "evidence": f"Apollo contact: {person or 'unknown'}{f' ({title})' if title else ''}",
+        "source_url": linkedin or website or "https://www.apollo.io",
+        "status": "New",
+        "notes": "",
+        "person_name": person,
+        "title": title,
+        "source": "Apollo",
+    }
+
+    lead["possible_it_need"] = infer_possible_need(lead, services)
+    lead["recommended_service"] = infer_recommended_service(lead, services)
+
+    score, reason = score_lead(lead)
+    lead["lead_score"] = score
+    lead["score_reason"] = reason
+    lead["quality"] = "High" if score >= 75 else "Medium" if score >= 45 else "Low"
+    return lead
+
+
 def infer_possible_need(lead: Dict[str, Any], services: str) -> str:
     industry = (lead.get("industry") or "").lower()
     weaknesses = " ".join(lead.get("website_weaknesses") or []).lower()
@@ -661,6 +848,24 @@ def dedupe_leads(leads: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], int
         key = lead_identity(lead)
         if not key or key == "name:":
             key = json.dumps(lead, sort_keys=True)
+        if key in seen:
+            duplicates += 1
+            continue
+        seen.add(key)
+        unique.append(lead)
+    return unique, duplicates
+
+
+def dedupe_by_company(leads: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], int]:
+    """Dedupe by company name + city (used for IndiaMART, where suppliers share
+    masked virtual phone numbers and phone-based dedupe would over-collapse)."""
+    seen = set()
+    unique: List[Dict[str, Any]] = []
+    duplicates = 0
+    for lead in leads:
+        name = (lead.get("company_name") or "").lower().strip()
+        city = (lead.get("location") or "").lower().strip()
+        key = f"{name}|{city}" if name else lead_identity(lead)
         if key in seen:
             duplicates += 1
             continue
@@ -922,6 +1127,147 @@ def excel_response(leads: List[Dict[str, Any]]) -> Response:
     )
 
 
+# ---------------------------------------------------------------------------
+# Batch (bulk CSV) lead generation — shared by the web upload and the CLI.
+# ---------------------------------------------------------------------------
+
+BATCH_OUTPUT_DIR = os.path.join(BASE_DIR, "output")
+
+# Output columns for batch CSVs (superset of the standard export).
+BATCH_CSV_FIELDS = [
+    "company_name", "website", "industry", "location", "generic_email", "phone",
+    "rating", "reviews", "google_maps_url", "source",
+    "contact_page_url", "short_description", "website_weaknesses",
+    "possible_it_need", "recommended_service", "lead_score", "quality",
+    "score_reason", "evidence", "source_url", "status", "notes",
+    "query_industry", "query_location",
+]
+
+_QUERY_INDUSTRY_COLS = ["industry", "business", "business_type", "business type", "type", "category", "keyword", "query"]
+_QUERY_LOCATION_COLS = ["location", "city", "place", "area", "region"]
+_QUERY_LIMIT_COLS = ["limit", "count", "leads", "max"]
+
+
+def _pick_col(row: Dict[str, Any], names: List[str]) -> str:
+    lowered = {(k or "").strip().lower(): (v or "") for k, v in row.items()}
+    for name in names:
+        value = str(lowered.get(name, "")).strip()
+        if value:
+            return value
+    return ""
+
+
+def parse_query_rows(rows_iter: Iterable[Dict[str, Any]]) -> List[Tuple[str, str, str]]:
+    """From CSV DictReader rows, extract (industry, location, limit) tuples."""
+    queries: List[Tuple[str, str, str]] = []
+    for raw in rows_iter:
+        industry = _pick_col(raw, _QUERY_INDUSTRY_COLS)
+        location = _pick_col(raw, _QUERY_LOCATION_COLS)
+        limit = _pick_col(raw, _QUERY_LIMIT_COLS)
+        if industry and location:
+            queries.append((industry, location, limit))
+    return queries
+
+
+def write_batch_csv(leads: List[Dict[str, Any]], path: str) -> str:
+    rows = flatten_for_export(leads)
+    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=BATCH_CSV_FIELDS, extrasaction="ignore")
+        writer.writeheader()
+        for row in rows:
+            writer.writerow(row)
+    return path
+
+
+def _batch_lead_key(lead: Dict[str, Any]) -> str:
+    key = lead_identity(lead)
+    if not key or key == "name:":
+        key = json.dumps(lead, sort_keys=True)
+    return key
+
+
+def run_batch(
+    queries: List[Tuple[str, str, str]],
+    source: str = "google",
+    per_query: int = 50,
+    batch_size: int = 500,
+    out_dir: str = BATCH_OUTPUT_DIR,
+    services: str = DEFAULT_SERVICES,
+    delay: float = 2.0,
+    save_db: bool = False,
+    progress=None,
+) -> Dict[str, Any]:
+    """Run all queries in order, de-dupe globally, and write a CSV every
+    `batch_size` leads. Returns written file paths, totals, and a per-row log.
+
+    `progress`, if given, is called with dict events ('row_start','file','row_done')
+    so callers (CLI) can stream live output."""
+    fetcher = fetch_google_map_leads if source == "google" else fetch_osm_leads
+    per_query = max(1, min(per_query, 60))
+    batch_size = max(1, batch_size)
+    os.makedirs(out_dir, exist_ok=True)
+
+    def emit(event):
+        if progress:
+            progress(event)
+
+    seen = set()
+    buffer: List[Dict[str, Any]] = []
+    db_buffer: List[Dict[str, Any]] = []
+    batch_no = 1
+    total = 0
+    written: List[str] = []
+    run_log: List[Dict[str, Any]] = []
+
+    for index, (industry, location, row_limit) in enumerate(queries, 1):
+        try:
+            limit = max(1, min(int(row_limit), 60)) if row_limit else per_query
+        except (TypeError, ValueError):
+            limit = per_query
+
+        emit({"type": "row_start", "i": index, "n": len(queries), "industry": industry, "location": location, "limit": limit})
+        try:
+            raw_leads = fetcher(industry, location, limit)
+        except Exception as exc:
+            traceback.print_exc()
+            run_log.append({"industry": industry, "location": location, "status": "error", "error": f"{type(exc).__name__}: {exc}"})
+            emit({"type": "row_done", "industry": industry, "location": location, "status": "error", "error": str(exc), "total": total})
+            time.sleep(delay)
+            continue
+
+        added = 0
+        for raw in raw_leads:
+            lead = normalize_map_lead(raw, industry, services)
+            lead["query_industry"] = industry
+            lead["query_location"] = location
+            key = _batch_lead_key(lead)
+            if key in seen:
+                continue
+            seen.add(key)
+            buffer.append(lead)
+            db_buffer.append(lead)
+            total += 1
+            added += 1
+            if len(buffer) >= batch_size:
+                path = write_batch_csv(buffer, os.path.join(out_dir, f"leads_batch_{batch_no:03d}.csv"))
+                written.append(path)
+                emit({"type": "file", "path": path, "count": len(buffer), "total": total})
+                buffer = []
+                batch_no += 1
+
+        run_log.append({"industry": industry, "location": location, "status": "ok", "new_leads": added, "running_total": total})
+        emit({"type": "row_done", "industry": industry, "location": location, "status": "ok", "added": added, "total": total})
+        time.sleep(delay)
+
+    if buffer:
+        path = write_batch_csv(buffer, os.path.join(out_dir, f"leads_batch_{batch_no:03d}.csv"))
+        written.append(path)
+        emit({"type": "file", "path": path, "count": len(buffer), "total": total, "final": True})
+
+    db_stats = save_leads_to_db(db_buffer) if (save_db and db_buffer) else {"inserted": 0, "updated": 0, "skipped": 0}
+    return {"written": written, "total": total, "run_log": run_log, "saved": db_stats}
+
+
 @app.route("/")
 def index():
     init_db()
@@ -929,6 +1275,125 @@ def index():
     # map. Restrict this key by HTTP referrer in Google Cloud Console.
     maps_api_key = os.environ.get("GOOGLE_MAPS_API_KEY", "").strip()
     return render_template("index.html", maps_api_key=maps_api_key)
+
+
+@app.route("/batch-template", methods=["GET"])
+def batch_template():
+    sample = (
+        "industry,location,limit\n"
+        "Coaching centers,Chennai,50\n"
+        "Dental clinics,Bangalore,40\n"
+        "Restaurants,Mumbai,50\n"
+    )
+    return Response(
+        sample,
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=queries_template.csv"},
+    )
+
+
+@app.route("/batch-upload", methods=["POST"])
+def batch_upload():
+    upload = request.files.get("file")
+    if not upload or not upload.filename:
+        return jsonify({"error": "Please choose a CSV file to upload."}), 400
+
+    source = (request.form.get("source") or "google").strip().lower()
+    if source not in ("google", "osm"):
+        source = "google"
+    try:
+        per_query = int(request.form.get("per_query") or 50)
+    except (TypeError, ValueError):
+        per_query = 50
+    try:
+        batch_size = int(request.form.get("batch_size") or 500)
+    except (TypeError, ValueError):
+        batch_size = 500
+    save_db = str(request.form.get("save", "")).lower() in ("true", "1", "on", "yes")
+    services = (request.form.get("services") or DEFAULT_SERVICES).strip()
+
+    try:
+        text = upload.read().decode("utf-8-sig", errors="ignore")
+    except Exception as exc:
+        return jsonify({"error": f"Could not read the CSV file: {exc}"}), 400
+
+    reader = csv.DictReader(io.StringIO(text))
+    if not reader.fieldnames:
+        return jsonify({"error": "The CSV has no header row. The first row must be column names, e.g. industry,location,limit"}), 400
+
+    queries = parse_query_rows(reader)
+    if not queries:
+        return jsonify({"error": "No valid rows found. The CSV needs 'industry' and 'location' columns with values."}), 400
+
+    run_id = datetime.now().strftime("run_%Y%m%d_%H%M%S")
+    out_dir = os.path.join(BATCH_OUTPUT_DIR, run_id)
+
+    result = run_batch(
+        queries,
+        source=source,
+        per_query=per_query,
+        batch_size=batch_size,
+        out_dir=out_dir,
+        services=services,
+        delay=1.0,
+        save_db=save_db,
+    )
+
+    files = [
+        {"name": os.path.basename(p), "url": f"/download-batch?run={run_id}&file={os.path.basename(p)}"}
+        for p in result["written"]
+    ]
+    return jsonify(
+        {
+            "summary": {
+                "source": source,
+                "queries": len(queries),
+                "total_leads": result["total"],
+                "files": len(files),
+                "saved": result["saved"],
+            },
+            "run_id": run_id,
+            "files": files,
+            "zip_url": f"/download-batch-zip?run={run_id}" if files else None,
+            "run_log": result["run_log"],
+        }
+    )
+
+
+@app.route("/download-batch", methods=["GET"])
+def download_batch():
+    run = request.args.get("run", "")
+    fname = request.args.get("file", "")
+    if not re.fullmatch(r"run_\d{8}_\d{6}", run) or not re.fullmatch(r"leads_batch_\d{3}\.csv", fname):
+        return jsonify({"error": "Invalid file reference."}), 400
+    path = os.path.join(BATCH_OUTPUT_DIR, run, fname)
+    if not os.path.exists(path):
+        return jsonify({"error": "File not found (it may have been cleaned up)."}), 404
+    return send_file(path, mimetype="text/csv", as_attachment=True, download_name=fname)
+
+
+@app.route("/download-batch-zip", methods=["GET"])
+def download_batch_zip():
+    import zipfile
+
+    run = request.args.get("run", "")
+    if not re.fullmatch(r"run_\d{8}_\d{6}", run):
+        return jsonify({"error": "Invalid run reference."}), 400
+    folder = os.path.join(BATCH_OUTPUT_DIR, run)
+    if not os.path.isdir(folder):
+        return jsonify({"error": "Run not found."}), 404
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name in sorted(os.listdir(folder)):
+            if name.endswith(".csv"):
+                zf.write(os.path.join(folder, name), name)
+    buffer.seek(0)
+    return Response(
+        buffer.getvalue(),
+        mimetype="application/zip",
+        headers={"Content-Disposition": f"attachment; filename={run}_leads.zip"},
+    )
 
 @app.route("/google-map-leads", methods=["POST"])
 def google_map_leads():
@@ -1170,6 +1635,157 @@ def indiamart_leads():
             "leads": unique_leads,
         }
     )
+
+
+@app.route("/apify-leads", methods=["POST"])
+def apify_leads():
+    """Fetch JustDial or IndiaMART supplier leads via Apify (one token for both).
+
+    `source` selects the actor: "justdial" or "indiamart". Searches by keyword +
+    location and returns scored, de-duplicated leads.
+    """
+    data = request.get_json(silent=True) or {}
+
+    source = (data.get("source") or "justdial").strip().lower()
+    search = (data.get("search") or "").strip()
+    location = (data.get("location") or "").strip()
+    services = (data.get("services") or DEFAULT_SERVICES).strip()
+    token = (data.get("api_token") or "").strip()
+    save_to_db = bool(data.get("save", True))
+    include_details = bool(data.get("include_details", False))  # slower: adds email/website
+
+    try:
+        limit = int(data.get("limit", 50))
+    except (TypeError, ValueError):
+        limit = 50
+    limit = max(1, min(limit, 500))
+
+    if not search:
+        return jsonify({"error": "Enter a search keyword (e.g. 'dentists', 'coaching centers')."}), 400
+
+    try:
+        if source == "indiamart":
+            raw_leads = fetch_indiamart_supplier_leads(search, location, limit, token)
+            leads = [normalize_apify_indiamart_lead(raw, services) for raw in raw_leads]
+            source_label = "IndiaMART (Apify)"
+        else:
+            raw_leads = fetch_justdial_leads(search, location, limit, token, include_details)
+            leads = [normalize_apify_justdial_lead(raw, services) for raw in raw_leads]
+            source_label = "JustDial (Apify)"
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception as exc:
+        traceback.print_exc()
+        return jsonify({"error": f"{type(exc).__name__}: {exc}"}), 500
+
+    if source == "indiamart":
+        # IndiaMART masks many suppliers behind one virtual number, so phone-based
+        # dedupe would wrongly collapse distinct companies — dedupe by company instead.
+        unique_leads, duplicate_count = dedupe_by_company(leads)
+    else:
+        unique_leads, duplicate_count = dedupe_leads(leads)
+    db_stats = (
+        save_leads_to_db(unique_leads)
+        if save_to_db
+        else {"inserted": 0, "updated": 0, "skipped": 0}
+    )
+
+    return jsonify(
+        {
+            "summary": {
+                "source": source_label,
+                "query": f"{search} in {location}".strip() if location else search,
+                "leads_found": len(leads),
+                "unique_leads": len(unique_leads),
+                "duplicates_removed": duplicate_count,
+                "saved": db_stats,
+            },
+            "count": len(unique_leads),
+            "leads": unique_leads,
+        }
+    )
+
+
+def _split_csv(value: Any) -> List[str]:
+    """Split a comma/newline-separated string (or list) into a clean list."""
+    if isinstance(value, list):
+        return [str(v).strip() for v in value if str(v).strip()]
+    return [part.strip() for part in re.split(r"[,\n]", str(value or "")) if part.strip()]
+
+
+@app.route("/apollo-leads", methods=["POST"])
+def apollo_leads():
+    """Search Apollo.io for B2B people/leads (up to 500, pages fetched in parallel)."""
+    data = request.get_json(silent=True) or {}
+
+    titles = _split_csv(data.get("titles"))
+    locations = _split_csv(data.get("locations"))
+    keywords = (data.get("keywords") or "").strip()
+    api_key = (data.get("api_key") or "").strip()
+    services = (data.get("services") or DEFAULT_SERVICES).strip()
+    save_to_db = bool(data.get("save", True))
+
+    try:
+        limit = int(data.get("limit", 500))
+    except (TypeError, ValueError):
+        limit = 500
+    limit = max(1, min(limit, 500))
+
+    if not titles and not locations and not keywords:
+        return jsonify({"error": "Enter at least a job title, location, or keyword to search Apollo."}), 400
+
+    try:
+        raw_leads = fetch_apollo_leads(titles, locations, keywords, limit, api_key)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except RuntimeError as exc:
+        # Expected, user-facing conditions (e.g. free-plan 403, rate limit) — surface
+        # Apollo's own message cleanly without a scary traceback.
+        return jsonify({"error": str(exc)}), 502
+    except Exception as exc:
+        traceback.print_exc()
+        return jsonify({"error": f"{type(exc).__name__}: {exc}"}), 500
+
+    leads = [normalize_apollo_lead(raw, services) for raw in raw_leads]
+
+    # Each Apollo person is a distinct lead; dedupe by person, not company website
+    # (many contacts share one company domain).
+    seen = set()
+    unique_leads: List[Dict[str, Any]] = []
+    duplicate_count = 0
+    for lead in leads:
+        key = "|".join([
+            (lead.get("contact_page_url") or ""),
+            (lead.get("person_name") or ""),
+            (lead.get("company_name") or ""),
+        ]).lower()
+        if key in seen:
+            duplicate_count += 1
+            continue
+        seen.add(key)
+        unique_leads.append(lead)
+
+    db_stats = (
+        save_leads_to_db(unique_leads)
+        if save_to_db
+        else {"inserted": 0, "updated": 0, "skipped": 0}
+    )
+
+    return jsonify(
+        {
+            "summary": {
+                "source": "Apollo",
+                "query": ", ".join(titles + locations) or keywords,
+                "leads_found": len(leads),
+                "unique_leads": len(unique_leads),
+                "duplicates_removed": duplicate_count,
+                "saved": db_stats,
+            },
+            "count": len(unique_leads),
+            "leads": unique_leads,
+        }
+    )
+
 
 @app.route("/scrape", methods=["POST"])
 def scrape():

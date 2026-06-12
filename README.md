@@ -69,6 +69,45 @@ listing has a phone/website, but it is completely free. Tick **AI-enrich
 websites** to let Gemini visit each listing's site and fill in missing emails and
 weaknesses (slower; needs `GOOGLE_API_KEY`).
 
+## Automated batch lead generation (no UI, no human intervention)
+
+Give it a CSV of industry/location rows and it fetches leads for every row in
+order, de-duplicates across the whole run, and **auto-writes a CSV every 500
+leads** (`leads_batch_001.csv`, `_002.csv`, …) plus a final file for the
+remainder.
+
+Input CSV (a header row is required; `limit` is optional):
+
+```csv
+industry,location,limit
+Coaching centers,Chennai,50
+Dental clinics,Bangalore,40
+Restaurants,Mumbai,50
+```
+
+Run it:
+
+```powershell
+# Google Places source (needs Google Cloud billing active)
+python batch_leads.py queries.csv
+
+# Free OpenStreetMap source — works right now, no key/billing
+python batch_leads.py queries.csv --source osm
+
+# Tune behaviour
+python batch_leads.py queries.csv --per-query 50 --batch-size 500 --out-dir output --delay 2 --save-db
+```
+
+Options: `--source google|osm`, `--per-query N` (default 50, max 60),
+`--batch-size N` (default 500), `--out-dir FOLDER` (default `output`),
+`--delay SECONDS` between rows, `--save-db` to also store leads in the CRM.
+A sample input file is included: `queries_sample.csv`.
+
+> Each output CSV has 24 columns including lead score, quality, suggested IT
+> service, source, and the originating query (`query_industry`,
+> `query_location`). The runner logs progress per row and can be stopped any time
+> (already-written batch files are kept).
+
 ### IndiaMART Lead Manager
 
 The **🏭 IndiaMART** tab pulls the buyer enquiries sent to *your* IndiaMART

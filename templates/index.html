@@ -57,7 +57,7 @@
     }
 
     .tabs {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+      display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px;
       margin: 22px 0; background: rgba(10,18,33,0.6);
       padding: 8px; border-radius: 16px; border: 1px solid var(--border-soft);
     }
@@ -208,7 +208,9 @@
 
     <div class="tabs">
       <button class="tab-btn active" data-tab="gmap" onclick="showTab('gmap', this); initGoogleMapsTab();"><span class="dot"></span><span class="lbl">🗺️ Google Maps</span></button>
-      <button class="tab-btn" data-tab="indiamart" onclick="showTab('indiamart', this); loadIndiamartStatus();"><span class="dot"></span><span class="lbl">🏭 IndiaMART</span></button>
+      <button class="tab-btn" data-tab="apollo" onclick="showTab('apollo', this)"><span class="dot"></span><span class="lbl">🚀 Apollo</span></button>
+      <button class="tab-btn" data-tab="apify" onclick="showTab('apify', this)"><span class="dot"></span><span class="lbl">📞 JustDial + IndiaMART</span></button>
+      <button class="tab-btn" data-tab="bulk" onclick="showTab('bulk', this)"><span class="dot"></span><span class="lbl">📦 Bulk CSV</span></button>
       <button class="tab-btn" data-tab="scraper" onclick="showTab('scraper', this)"><span class="dot"></span><span class="lbl">⚡ AI Scraper</span></button>
       <button class="tab-btn" data-tab="saved" onclick="showTab('saved', this); loadSavedLeads();"><span class="dot"></span><span class="lbl">📇 Saved CRM</span></button>
     </div>
@@ -266,54 +268,206 @@
       <pre id="gmapResult" class="hidden"></pre>
     </section>
 
-    <!-- INDIAMART LEADS -->
-    <section id="indiamart" class="card tab-panel hidden">
-      <h2>🏭 IndiaMART Lead Manager <span class="tag-im">OFFICIAL API</span></h2>
-      <p class="sub">Pull the buyer enquiries (leads) sent to your IndiaMART seller account directly into your CRM. These are warm, high-intent leads — each comes with the buyer's name, phone, email, company, and what they asked for.</p>
-      <div class="notice im" id="imStatusNotice">
-        Uses the official <strong>IndiaMART Lead Manager Pull API</strong>. You need your free <strong>CRM key</strong>: IndiaMART Seller panel → <em>Lead Manager → Settings → CRM API</em>. IndiaMART allows one pull every ~5 minutes and a 7-day window per call.
+    <!-- APOLLO LEADS (Apollo.io People Search) -->
+    <section id="apollo" class="card tab-panel hidden">
+      <h2>🚀 Apollo Lead Search <span class="tag-im">APOLLO.IO</span></h2>
+      <p class="sub">Search Apollo.io's B2B people database by job title, location, and keywords — pulls up to <strong>500 leads</strong> per search (5 pages of 100 fetched in parallel for speed). Results are scored and saved to your CRM.</p>
+      <div class="notice im">
+        Uses your <strong>Apollo</strong> key (set <em>APOLLO_API_KEY</em> in <code>.env</code> or paste below). <strong>Heads-up:</strong> Apollo People Search requires a <strong>paid Apollo plan</strong> — a free plan returns "upgrade your plan". Apollo's data is corporate B2B (decision-makers at companies); emails/phones may need Apollo credits to unlock.
+      </div>
+
+      <div class="grid-3">
+        <div>
+          <label for="apoTitles">Job titles (comma-separated)</label>
+          <input id="apoTitles" type="text" placeholder="e.g. Founder, CEO, Marketing Manager" />
+        </div>
+        <div>
+          <label for="apoLocations">Locations (comma-separated)</label>
+          <input id="apoLocations" type="text" placeholder="e.g. India, Chennai, Bangalore" />
+        </div>
+        <div>
+          <label for="apoKeywords">Keywords</label>
+          <input id="apoKeywords" type="text" placeholder="e.g. software, real estate" />
+        </div>
       </div>
 
       <div class="grid">
         <div>
-          <label for="imKey">IndiaMART CRM key</label>
-          <input id="imKey" type="password" placeholder="Paste your glusr_crm_key (or set INDIAMART_CRM_KEY in .env)" autocomplete="off" />
+          <label for="apoKey">Apollo API key</label>
+          <input id="apoKey" type="password" placeholder="Paste your key (or set APOLLO_API_KEY in .env)" autocomplete="off" />
         </div>
         <div>
-          <label for="imServices">Your startup services (for fit & recommendations)</label>
-          <input id="imServices" type="text" value="Website development, mobile app, CRM, automation, AI chatbot, LMS, lead management system" />
+          <label for="apoServices">Your startup services (for fit & recommendations)</label>
+          <input id="apoServices" type="text" value="Website development, mobile app, CRM, automation, AI chatbot, LMS, lead management system" />
         </div>
       </div>
 
       <div class="grid-3">
         <div>
-          <label for="imDays">Pull enquiries from</label>
-          <select id="imDays">
-            <option value="1">Last 24 hours</option>
-            <option value="3">Last 3 days</option>
-            <option value="7" selected>Last 7 days (max)</option>
+          <label for="apoLimit">Max leads</label>
+          <select id="apoLimit">
+            <option value="100">100 leads</option>
+            <option value="200">200 leads</option>
+            <option value="500" selected>500 leads (max)</option>
           </select>
         </div>
-        <div class="checkbox-row" style="margin-bottom:16px;"><input id="imSave" type="checkbox" checked /> <span>Save to CRM</span></div>
+        <div class="checkbox-row" style="margin-bottom:16px;"><input id="apoSave" type="checkbox" checked /> <span>Save to CRM</span></div>
         <div></div>
       </div>
 
       <div class="row">
-        <button id="imBtn" class="indiamart" onclick="findIndiamartLeads()">📥 Pull IndiaMART Leads</button>
-        <button id="imTestBtn" class="secondary" onclick="testIndiamartKey()">Test CRM Key</button>
+        <button id="apoBtn" class="indiamart" onclick="findApolloLeads()">🚀 Search Apollo Leads</button>
         <button class="secondary" onclick="exportCurrentLeads('csv')">Export CSV</button>
         <button class="secondary" onclick="exportCurrentLeads('xlsx')">Export Excel</button>
         <button class="secondary" onclick="saveCurrentLeads()">Save to CRM</button>
       </div>
 
-      <div id="imSummary" class="summary hidden"></div>
-      <div id="imTable" class="table-wrap hidden"></div>
+      <div id="apoSummary" class="summary hidden"></div>
+      <div id="apoTable" class="table-wrap hidden"></div>
 
-      <div class="output-head hidden" id="imHead">
+      <div class="output-head hidden" id="apoHead">
         <h3>Raw JSON</h3>
-        <button class="secondary small" onclick="copyText('imResult')">Copy JSON</button>
+        <button class="secondary small" onclick="copyText('apoResult')">Copy JSON</button>
       </div>
-      <pre id="imResult" class="hidden"></pre>
+      <pre id="apoResult" class="hidden"></pre>
+    </section>
+
+    <!-- JUSTDIAL + INDIAMART LEADS (Apify) -->
+    <section id="apify" class="card tab-panel hidden">
+      <h2>📞 JustDial + IndiaMART Lead Scraper <span class="tag-im">APIFY</span></h2>
+      <p class="sub">Fetch business leads <strong>with phone numbers</strong> from JustDial or IndiaMART suppliers via Apify — one API token powers both. Search by keyword + location; results are scored, de-duplicated, and saved to your CRM.</p>
+      <div class="notice im">
+        Uses your <strong>Apify</strong> token (set <em>APIFY_API_TOKEN</em> in <code>.env</code> or paste below). <strong>JustDial</strong> returns ~95% of listings with phone numbers; <strong>IndiaMART</strong> supplier mobiles are included when public. Each run consumes Apify usage credits and may take up to a minute.
+      </div>
+
+      <div class="grid-3">
+        <div>
+          <label for="apSource">Source</label>
+          <select id="apSource">
+            <option value="justdial" selected>JustDial</option>
+            <option value="indiamart">IndiaMART (suppliers)</option>
+          </select>
+        </div>
+        <div>
+          <label for="apSearch">Search keyword</label>
+          <input id="apSearch" type="text" placeholder="e.g. Dentists, Coaching centers, Restaurants" />
+        </div>
+        <div>
+          <label for="apLocation">Location / city</label>
+          <input id="apLocation" type="text" placeholder="e.g. Chennai" />
+        </div>
+      </div>
+
+      <div class="grid">
+        <div>
+          <label for="apToken">Apify API token</label>
+          <input id="apToken" type="password" placeholder="Paste your token (or set APIFY_API_TOKEN in .env)" autocomplete="off" />
+        </div>
+        <div>
+          <label for="apServices">Your startup services (for fit & recommendations)</label>
+          <input id="apServices" type="text" value="Website development, mobile app, CRM, automation, AI chatbot, LMS, lead management system" />
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div>
+          <label for="apLimit">Max leads</label>
+          <select id="apLimit">
+            <option value="25">25 leads</option>
+            <option value="50" selected>50 leads</option>
+            <option value="100">100 leads</option>
+            <option value="200">200 leads</option>
+            <option value="500">500 leads (JustDial; slower)</option>
+          </select>
+        </div>
+        <div class="checkbox-row" style="margin-bottom:16px;"><input id="apSave" type="checkbox" checked /> <span>Save to CRM</span></div>
+        <div class="checkbox-row" style="margin-bottom:16px;"><input id="apDetails" type="checkbox" /> <span>Fetch email &amp; website <span class="tag-pro">JustDial · much slower</span></span></div>
+      </div>
+
+      <div class="row">
+        <button id="apBtn" class="indiamart" onclick="findApifyLeads()">🔎 Fetch Leads</button>
+        <button class="secondary" onclick="exportCurrentLeads('csv')">Export CSV</button>
+        <button class="secondary" onclick="exportCurrentLeads('xlsx')">Export Excel</button>
+        <button class="secondary" onclick="saveCurrentLeads()">Save to CRM</button>
+      </div>
+
+      <div id="apSummary" class="summary hidden"></div>
+      <div id="apTable" class="table-wrap hidden"></div>
+
+      <div class="output-head hidden" id="apHead">
+        <h3>Raw JSON</h3>
+        <button class="secondary small" onclick="copyText('apResult')">Copy JSON</button>
+      </div>
+      <pre id="apResult" class="hidden"></pre>
+    </section>
+
+    <!-- BULK CSV BATCH -->
+    <section id="bulk" class="card tab-panel hidden">
+      <h2>📦 Bulk CSV Batch Scraper <span class="tag-pro">AUTOMATED</span></h2>
+      <p class="sub">Upload a CSV of <strong>industry + location</strong> rows. The app fetches leads for every row automatically, de-duplicates across the whole run, and produces a downloadable CSV for <strong>every 500 leads</strong> — no clicking per query.</p>
+      <div class="notice gmap">
+        <strong>CSV format</strong> — first row must be a header. Required columns: <code>industry</code> and <code>location</code>. Optional: <code>limit</code> (leads for that row, max 60).
+        <pre style="margin:10px 0 0; padding:10px; max-height:none;">industry,location,limit
+Coaching centers,Chennai,50
+Dental clinics,Bangalore,40
+Restaurants,Mumbai,50</pre>
+        <a href="/batch-template" download style="display:inline-block; margin-top:8px;">⬇ Download template CSV</a>
+      </div>
+
+      <div class="grid">
+        <div>
+          <label for="bulkFile">CSV file (industry, location[, limit])</label>
+          <input id="bulkFile" type="file" accept=".csv,text/csv" />
+        </div>
+        <div>
+          <label for="bulkServices">Your startup services (for fit & recommendations)</label>
+          <input id="bulkServices" type="text" value="Website development, mobile app, CRM, automation, AI chatbot, LMS, lead management system" />
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div>
+          <label for="bulkSource">Lead source</label>
+          <select id="bulkSource">
+            <option value="google" selected>Google Maps (needs billing)</option>
+            <option value="osm">OpenStreetMap (free)</option>
+          </select>
+        </div>
+        <div>
+          <label for="bulkPerQuery">Leads per row</label>
+          <select id="bulkPerQuery">
+            <option value="40">40</option>
+            <option value="50" selected>50</option>
+            <option value="60">60 (max)</option>
+          </select>
+        </div>
+        <div>
+          <label for="bulkBatchSize">New CSV every</label>
+          <select id="bulkBatchSize">
+            <option value="100">100 leads</option>
+            <option value="250">250 leads</option>
+            <option value="500" selected>500 leads</option>
+            <option value="1000">1000 leads</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="checkbox-row" style="margin-bottom:16px;"><input id="bulkSave" type="checkbox" /> <span>Also save all leads to the CRM</span></div>
+
+      <div class="row">
+        <button id="bulkBtn" class="gmap" onclick="runBulkBatch()">⚙️ Run Batch</button>
+      </div>
+      <p class="hint">Large jobs run for a while (one source call per row). Keep this tab open until it finishes; downloads appear below.</p>
+
+      <div id="bulkSummary" class="summary hidden"></div>
+      <div id="bulkFiles" class="hidden" style="margin-top:6px;"></div>
+      <div id="bulkLog" class="table-wrap hidden" style="margin-top:14px;"></div>
+
+      <div class="output-head hidden" id="bulkHead">
+        <h3>Raw JSON</h3>
+        <button class="secondary small" onclick="copyText('bulkResult')">Copy JSON</button>
+      </div>
+      <pre id="bulkResult" class="hidden"></pre>
     </section>
 
     <!-- NORMAL SCRAPER -->
@@ -365,7 +519,7 @@
     </section>
 
     <footer>
-      Powered by Google Places API + ScrapeGraphAI + Google Gemini.<br>
+      Powered by Google Places API + IndiaMART API + Apify (JustDial &amp; IndiaMART) + ScrapeGraphAI + Google Gemini.<br>
       Built for public B2B / company data — not private profile scraping.
     </footer>
   </main>
@@ -418,85 +572,117 @@
       return String(value ?? '').replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
     }
 
-    // ---------- IndiaMART ----------
-    async function loadIndiamartStatus() {
-      try {
-        const res = await fetch('/indiamart-status');
-        const data = await res.json();
-        const box = document.getElementById('imStatusNotice');
-        if (!box) return;
-        const envText = data.has_env_key
-          ? '✅ INDIAMART_CRM_KEY is available in your .env file. You can leave the CRM key input empty.'
-          : 'ℹ️ No INDIAMART_CRM_KEY found in .env. Paste your CRM key below before pulling leads.';
-        box.innerHTML = `Uses the official <strong>IndiaMART Lead Manager Pull API</strong>. ${envText}<br>Max window: <strong>${safe(data.max_days_per_pull || 7)} days</strong>. Avoid repeated pulls within a few minutes.`;
-      } catch (e) {
-        // Do not block the UI if status check fails.
+    // ---------- Apollo (Apollo.io People Search) ----------
+    async function findApolloLeads() {
+      const btn = document.getElementById('apoBtn');
+      const titles = document.getElementById('apoTitles').value.trim();
+      const locations = document.getElementById('apoLocations').value.trim();
+      const keywords = document.getElementById('apoKeywords').value.trim();
+      if (!titles && !locations && !keywords) {
+        showPre('apoResult', 'apoHead', 'Enter at least a job title, location, or keyword.', true);
+        return;
       }
-    }
-
-    async function testIndiamartKey() {
-      const btn = document.getElementById('imTestBtn');
-      setBusy(btn, 'Testing key...');
+      setBusy(btn, 'Searching Apollo...');
+      document.getElementById('apoTable').classList.add('hidden');
+      document.getElementById('apoSummary').classList.add('hidden');
       try {
-        const res = await fetch('/indiamart-test', {
-          method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({ crm_key: document.getElementById('imKey').value.trim() })
-        });
-        const data = await res.json();
-        showPre('imResult', 'imHead', data, !res.ok);
-        if (res.ok) {
-          alert('CRM key works. Records found in last 24h: ' + (data.records_found_last_24h || 0));
-        }
-      } catch (e) {
-        showPre('imResult', 'imHead', 'Network error: ' + e.message, true);
-      } finally {
-        clearBusy(btn);
-      }
-    }
-
-    async function findIndiamartLeads() {
-      const btn = document.getElementById('imBtn');
-      setBusy(btn, 'Pulling IndiaMART leads...');
-      document.getElementById('imTable').classList.add('hidden');
-      document.getElementById('imSummary').classList.add('hidden');
-      try {
-        const res = await fetch('/indiamart-leads', {
+        const res = await fetch('/apollo-leads', {
           method: 'POST', headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({
-            crm_key: document.getElementById('imKey').value.trim(),
-            services: document.getElementById('imServices').value.trim(),
-            days: Number(document.getElementById('imDays').value),
-            save: document.getElementById('imSave').checked
+            titles, locations, keywords,
+            limit: Number(document.getElementById('apoLimit').value),
+            api_key: document.getElementById('apoKey').value.trim(),
+            services: document.getElementById('apoServices').value.trim(),
+            save: document.getElementById('apoSave').checked
           })
         });
         const data = await res.json();
         if (!res.ok) {
-          showPre('imResult', 'imHead', data.error || data, true);
+          showPre('apoResult', 'apoHead', data.error || data, true);
           return;
         }
         currentLeads = data.leads || [];
-        renderImSummary(data.summary || {});
-        renderLeadTable(currentLeads, 'imTable', false);
+        renderApoSummary(data.summary || {});
+        renderLeadTable(currentLeads, 'apoTable', false);
         if (!currentLeads.length) {
-          document.getElementById('imTable').innerHTML = '<p class="notice" style="margin:0;">No enquiries found in this period. Buyers may not have contacted you in the selected window — try a wider range.</p>';
-          document.getElementById('imTable').classList.remove('hidden');
+          document.getElementById('apoTable').innerHTML = '<p class="notice" style="margin:0;">No leads returned. Broaden your titles/locations, or — if you see an "upgrade your plan" error above — Apollo People Search needs a paid plan.</p>';
+          document.getElementById('apoTable').classList.remove('hidden');
         }
-        showPre('imResult', 'imHead', data, false);
+        showPre('apoResult', 'apoHead', data, false);
       } catch (e) {
-        showPre('imResult', 'imHead', 'Network error: ' + e.message, true);
+        showPre('apoResult', 'apoHead', 'Network error: ' + e.message, true);
       } finally {
         clearBusy(btn);
       }
     }
 
-    function renderImSummary(summary) {
-      const box = document.getElementById('imSummary');
+    function renderApoSummary(summary) {
+      const box = document.getElementById('apoSummary');
       const saved = summary.saved || {};
       box.innerHTML = `
-        <div class="metric"><strong>${summary.range_days || 0}d</strong><span>Range pulled</span></div>
-        <div class="metric"><strong>${summary.used_env_key ? 'ENV' : 'UI'}</strong><span>Key source</span></div>
-        <div class="metric"><strong>${summary.leads_found || 0}</strong><span>Enquiries found</span></div>
+        <div class="metric"><strong>${summary.leads_found || 0}</strong><span>People found</span></div>
         <div class="metric"><strong>${summary.unique_leads || 0}</strong><span>Unique leads</span></div>
+        <div class="metric"><strong>${summary.duplicates_removed || 0}</strong><span>Duplicates removed</span></div>
+        <div class="metric"><strong>${saved.inserted || 0}</strong><span>New saved</span></div>
+        <div class="metric"><strong>${saved.updated || 0}</strong><span>Updated</span></div>
+      `;
+      box.classList.remove('hidden');
+    }
+
+    // ---------- JustDial + IndiaMART (Apify) ----------
+    async function findApifyLeads() {
+      const btn = document.getElementById('apBtn');
+      const source = document.getElementById('apSource').value;
+      const search = document.getElementById('apSearch').value.trim();
+      if (!search) {
+        showPre('apResult', 'apHead', 'Enter a search keyword (e.g. "dentists", "coaching centers").', true);
+        return;
+      }
+      const label = source === 'indiamart' ? 'IndiaMART' : 'JustDial';
+      setBusy(btn, `Fetching ${label} via Apify (can take up to a minute)...`);
+      document.getElementById('apTable').classList.add('hidden');
+      document.getElementById('apSummary').classList.add('hidden');
+      try {
+        const res = await fetch('/apify-leads', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            source,
+            search,
+            location: document.getElementById('apLocation').value.trim(),
+            limit: Number(document.getElementById('apLimit').value),
+            api_token: document.getElementById('apToken').value.trim(),
+            services: document.getElementById('apServices').value.trim(),
+            save: document.getElementById('apSave').checked,
+            include_details: document.getElementById('apDetails').checked
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showPre('apResult', 'apHead', data.error || data, true);
+          return;
+        }
+        currentLeads = data.leads || [];
+        renderApSummary(data.summary || {});
+        renderLeadTable(currentLeads, 'apTable', false);
+        if (!currentLeads.length) {
+          document.getElementById('apTable').innerHTML = '<p class="notice" style="margin:0;">No leads returned. Try a broader keyword or a different city. If this keeps happening, the Apify actor may need a paid plan for this run.</p>';
+          document.getElementById('apTable').classList.remove('hidden');
+        }
+        showPre('apResult', 'apHead', data, false);
+      } catch (e) {
+        showPre('apResult', 'apHead', 'Network error: ' + e.message, true);
+      } finally {
+        clearBusy(btn);
+      }
+    }
+
+    function renderApSummary(summary) {
+      const box = document.getElementById('apSummary');
+      const saved = summary.saved || {};
+      box.innerHTML = `
+        <div class="metric"><strong>${summary.leads_found || 0}</strong><span>Businesses found</span></div>
+        <div class="metric"><strong>${summary.unique_leads || 0}</strong><span>Unique leads</span></div>
+        <div class="metric"><strong>${summary.duplicates_removed || 0}</strong><span>Duplicates removed</span></div>
         <div class="metric"><strong>${saved.inserted || 0}</strong><span>New saved</span></div>
         <div class="metric"><strong>${saved.updated || 0}</strong><span>Updated</span></div>
       `;
@@ -917,16 +1103,92 @@
         if (e.key === 'Enter') findGoogleMapLeads();
       });
     });
-    ['imKey','imServices'].forEach(id => {
+    ['apoTitles','apoLocations','apoKeywords'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') findIndiamartLeads();
+        if (e.key === 'Enter') findApolloLeads();
       });
     });
 
-    window.addEventListener('DOMContentLoaded', () => {
-      loadIndiamartStatus();
-    });
+    // ---------- Bulk CSV batch ----------
+    async function runBulkBatch() {
+      const btn = document.getElementById('bulkBtn');
+      const fileInput = document.getElementById('bulkFile');
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) {
+        showPre('bulkResult', 'bulkHead', 'Please choose a CSV file first.', true);
+        return;
+      }
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('source', document.getElementById('bulkSource').value);
+      fd.append('per_query', document.getElementById('bulkPerQuery').value);
+      fd.append('batch_size', document.getElementById('bulkBatchSize').value);
+      fd.append('services', document.getElementById('bulkServices').value.trim());
+      fd.append('save', document.getElementById('bulkSave').checked);
+
+      setBusy(btn, 'Running batch... (this can take a while)');
+      ['bulkFiles', 'bulkSummary', 'bulkLog'].forEach(id => document.getElementById(id).classList.add('hidden'));
+      try {
+        const res = await fetch('/batch-upload', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) {
+          showPre('bulkResult', 'bulkHead', data.error || data, true);
+          return;
+        }
+        renderBulkSummary(data.summary || {});
+        renderBulkFiles(data.files || [], data.zip_url, document.getElementById('bulkBatchSize').value);
+        renderBulkLog(data.run_log || []);
+        showPre('bulkResult', 'bulkHead', data, false);
+      } catch (e) {
+        showPre('bulkResult', 'bulkHead', 'Network error: ' + e.message, true);
+      } finally {
+        clearBusy(btn);
+      }
+    }
+
+    function renderBulkSummary(s) {
+      const box = document.getElementById('bulkSummary');
+      const saved = s.saved || {};
+      box.innerHTML = `
+        <div class="metric"><strong>${s.queries || 0}</strong><span>Queries run</span></div>
+        <div class="metric"><strong>${s.total_leads || 0}</strong><span>Unique leads</span></div>
+        <div class="metric"><strong>${s.files || 0}</strong><span>CSV files</span></div>
+        <div class="metric"><strong>${safe(s.source || '-')}</strong><span>Source</span></div>
+        <div class="metric"><strong>${saved.inserted || 0}</strong><span>Saved to CRM</span></div>`;
+      box.classList.remove('hidden');
+    }
+
+    function renderBulkFiles(files, zipUrl, batchSize) {
+      const box = document.getElementById('bulkFiles');
+      if (!files.length) {
+        box.innerHTML = '<p class="notice" style="margin:0;">No leads were generated. If using Google, check that billing is active — or switch the source to OpenStreetMap (free).</p>';
+        box.classList.remove('hidden');
+        return;
+      }
+      const links = files.map(f =>
+        `<a class="secondary small" style="display:inline-block;text-decoration:none;margin:4px 6px 0 0;padding:8px 11px;border-radius:9px;" href="${safe(f.url)}" download>⬇ ${safe(f.name)}</a>`
+      ).join('');
+      const zip = zipUrl
+        ? `<a class="small" style="display:inline-block;margin:4px 0 8px;padding:9px 13px;border-radius:9px;background:linear-gradient(120deg,#38bdf8,#22c55e);color:#04111f;font-weight:800;text-decoration:none;" href="${safe(zipUrl)}" download>⬇ Download all (ZIP)</a>`
+        : '';
+      box.innerHTML = `<label>Download CSV files (one per ${safe(batchSize)} leads):</label>${zip}<div style="margin-top:6px;">${links}</div>`;
+      box.classList.remove('hidden');
+    }
+
+    function renderBulkLog(log) {
+      const box = document.getElementById('bulkLog');
+      if (!log.length) { box.classList.add('hidden'); return; }
+      const rows = log.map(r => {
+        const result = r.status === 'ok'
+          ? `<span class="badge high">${r.new_leads || 0} new</span>`
+          : `<span class="badge low">error</span>`;
+        const detail = r.status === 'ok' ? `running total ${r.running_total || 0}` : (r.error || '');
+        return `<tr><td>${safe(r.industry)}</td><td>${safe(r.location)}</td><td>${result}</td><td><span class="log">${safe(detail)}</span></td></tr>`;
+      }).join('');
+      box.innerHTML = `<table><thead><tr><th>Industry</th><th>Location</th><th>Result</th><th>Detail</th></tr></thead><tbody>${rows}</tbody></table>`;
+      box.classList.remove('hidden');
+    }
   </script>
 
   {% if maps_api_key %}
